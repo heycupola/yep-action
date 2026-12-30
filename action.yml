@@ -1,0 +1,41 @@
+name: Ask yep about a release
+description: Waits until yep can say what is different since a release, and fails when the product is worse.
+author: Cupola
+
+inputs:
+  token:
+    description: Your yep token, from the account menu under AI agents. Keep it in a repository secret.
+    required: true
+  product:
+    description: The product in yep, by its name or id.
+    required: true
+  commit:
+    description: The commit that went live. The one of this workflow when it is left out.
+    default: ${{ github.sha }}
+  for:
+    description: How long to wait for an answer, such as 80m or 26h. GitHub counts these minutes.
+    default: 80m
+  site:
+    description: The address of yep.
+    default: https://yep.cupo.la
+
+runs:
+  using: composite
+  steps:
+    # The inputs are given as variables, so nothing in them is read as a command.
+    - name: Ask yep
+      shell: bash
+      env:
+        YEP_TOKEN: ${{ inputs.token }}
+        YEP_SITE: ${{ inputs.site }}
+        PRODUCT: ${{ inputs.product }}
+        COMMIT: ${{ inputs.commit }}
+        WAIT: ${{ inputs.for }}
+      run: |
+        folder=$(mktemp -d)
+        curl -fsSL "$YEP_SITE/cli/yep.cjs" -o "$folder/yep.cjs"
+        code=0
+        node "$folder/yep.cjs" release "$PRODUCT" --commit "$COMMIT" --wait --for "$WAIT" || code=$?
+        # 3 is "too early" or "not enough data", which is no reason to fail.
+        if [ "$code" -eq 3 ]; then code=0; fi
+        exit "$code"
